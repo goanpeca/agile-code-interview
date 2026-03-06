@@ -1,0 +1,48 @@
+[project]
+name = "fraud-detection-api"
+version = "0.1.0"
+description = "Financial transaction risk analysis API"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pydantic>=2.0",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.14",
+    "anthropic>=0.52",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pre-commit>=4.0",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "pytest>=8.0",
+    "pytest-cov>=6.0",
+    "httpx>=0.28",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=main --cov-report=term-missing --cov-report=html"
+
+[tool.coverage.run]
+source = ["main"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
