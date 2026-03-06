@@ -10,9 +10,10 @@ A small Python API that processes financial transactions and flags potentially s
 | **ORM / models** | [SQLModel](https://sqlmodel.tiangolo.com/) | Combines SQLAlchemy + Pydantic — one class is both the DB table and the API schema |
 | **Migrations** | [Alembic](https://alembic.sqlalchemy.org/) | Industry-standard SQLAlchemy migration tool; autogenerate from model changes |
 | **Database** | SQLite | Zero-config, single-file DB — perfect for a portable prototype |
-| **LLM** | [Anthropic SDK](https://docs.anthropic.com/en/api) (Claude) | Direct SDK gives full control over the prompt with no framework overhead |
+| **LLM** | [Anthropic SDK](https://docs.anthropic.com/en/api) (Claude) via [Pydantic AI](https://ai.pydantic.dev/) | Agent-based structured output — the LLM returns a validated Pydantic model, eliminating manual JSON parsing |
 | **Env config** | python-dotenv | Loads `.env` into `os.environ` at startup |
 | **Linting/formatting** | Ruff | Single tool replaces flake8 + isort + black — fast, minimal config |
+| **Frontend** | [HTMX](https://htmx.org/) | Server-rendered HTML fragments — no JS build step, minimal client-side code |
 | **Pre-commit** | pre-commit framework | Enforces code quality on every commit |
 
 ## Architecture decisions
@@ -23,11 +24,13 @@ A small Python API that processes financial transactions and flags potentially s
 
 3. **Alembic for migrations** — Even for a prototype, having versioned schema changes is good practice. The autogenerate feature detects model changes and creates migration scripts automatically. `render_as_batch=True` is enabled for SQLite compatibility (SQLite doesn't support `ALTER TABLE` for all operations).
 
-4. **Claude instead of OpenAI** — The Anthropic SDK is used directly (no LangChain). The prompt asks Claude to return raw JSON with `risk_score`, `risk_level`, and `reason`. This keeps the integration simple and transparent.
+4. **Claude via Pydantic AI** — A Pydantic AI `Agent` with `output_type=RiskResult` handles the Claude integration. The agent automatically extracts structured output into a validated Pydantic model, replacing manual `json.loads()` parsing. System prompt and user prompt are cleanly separated. A `TransactionInput` model provides typed input data to the agent.
 
-5. **Structured JSON via prompt engineering** — Rather than adding a JSON parsing library or function-calling, we instruct Claude to respond with only a JSON object. The response is parsed with `json.loads()` and validated through the Pydantic `RiskAnalysis` model.
+5. **Structured output via Pydantic AI** — Instead of prompt-engineering Claude to return raw JSON and parsing it manually, the `Agent` uses Pydantic AI's built-in structured output extraction. This gives automatic validation, retries on malformed responses, and type-safe results.
 
-6. **Pre-commit with Ruff** — Ruff handles both linting and formatting in a single fast pass. Additional hooks catch trailing whitespace, missing newlines, and YAML issues.
+6. **HTMX dashboard** — The root `/` serves an interactive terminal-style dashboard. Transactions can be created, listed, and analyzed entirely in the browser without page reloads. HTMX swaps HTML fragments returned by `/ui/*` endpoints, keeping all rendering server-side with zero JS build tooling.
+
+7. **Pre-commit with Ruff** — Ruff handles both linting and formatting in a single fast pass. Additional hooks catch trailing whitespace, missing newlines, and YAML issues.
 
 ## Setup
 
@@ -71,7 +74,7 @@ alembic upgrade head
 uvicorn main:app --reload
 ```
 
-The API will be available at `http://localhost:8000`. Interactive docs are at `http://localhost:8000/docs`.
+The API will be available at `http://localhost:8000`. The HTMX dashboard is at the root (`/`) and interactive API docs are at `/docs`.
 
 ## API Endpoints
 
@@ -167,7 +170,7 @@ pre-commit run --all-files
 
 ```
 .
-├── main.py                  # Entire API (models, DB, analysis, routes)
+├── main.py                  # Entire API (models, DB, analysis, routes, HTMX UI)
 ├── pyproject.toml           # Dependencies and tool config
 ├── alembic.ini              # Alembic configuration
 ├── alembic/

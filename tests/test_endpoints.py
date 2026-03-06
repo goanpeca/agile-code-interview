@@ -1,7 +1,8 @@
 """Tests for the transaction API endpoints."""
 
-import json
-from unittest.mock import MagicMock, patch
+from pydantic_ai.models.test import TestModel
+
+from main import RiskResult, risk_agent
 
 # ---------------------------------------------------------------------------
 # POST /transactions
@@ -171,27 +172,6 @@ class TestGetTransaction:
 # ---------------------------------------------------------------------------
 
 
-def _mock_claude_response(
-    risk_score: float = 0.75,
-    risk_level: str = "high",
-    reason: str = "Test risk reason.",
-):
-    """Build a mock Anthropic API response."""
-    mock_message = MagicMock()
-    mock_message.content = [
-        MagicMock(
-            text=json.dumps(
-                {
-                    "risk_score": risk_score,
-                    "risk_level": risk_level,
-                    "reason": reason,
-                }
-            )
-        )
-    ]
-    return mock_message
-
-
 class TestAnalyzeTransaction:
     """Tests for the POST /transactions/{id}/analyze endpoint."""
 
@@ -204,99 +184,159 @@ class TestAnalyzeTransaction:
         assert response.status_code == 404
         assert response.json()["detail"] == "Transaction not found"
 
-    @patch("main.anthropic.Anthropic")
-    def test_analyze_transaction_success(self, mock_anthropic_cls, client):
-        """Should return a risk analysis from the mocked Claude API."""
-        mock_client = MagicMock()
-        mock_client.messages.create.return_value = _mock_claude_response(
-            risk_score=0.82,
-            risk_level="high",
-            reason="Large crypto transaction.",
-        )
-        mock_anthropic_cls.return_value = mock_client
+    def test_analyze_transaction_success(self, client):
+        """Should return a risk analysis from the test model."""
+        with risk_agent.override(model=TestModel()):
+            create_resp = client.post(
+                "/transactions",
+                json={
+                    "user_id": "user_123",
+                    "amount": 9500.0,
+                    "currency": "USD",
+                    "merchant": "CryptoExchange",
+                    "country": "US",
+                },
+            )
+            txn_id = create_resp.json()["id"]
 
-        # First create a transaction
-        create_resp = client.post(
+            response = client.post(f"/transactions/{txn_id}/analyze")
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["transaction_id"] == txn_id
+            assert "risk_score" in data
+            assert data["risk_level"] in ("low", "medium", "high")
+            assert "reason" in data
+
+    def test_analyze_returns_valid_risk_result(self, client):
+        """Should return a validated RiskResult structure."""
+        with risk_agent.override(model=TestModel()):
+            create_resp = client.post(
+                "/transactions",
+                json={
+                    "user_id": "user_456",
+                    "amount": 45.0,
+                    "currency": "USD",
+                    "merchant": "Whole Foods",
+                    "country": "US",
+                },
+            )
+            txn_id = create_resp.json()["id"]
+
+            response = client.post(f"/transactions/{txn_id}/analyze")
+
+            assert response.status_code == 200
+            data = response.json()
+            assert 0.0 <= data["risk_score"] <= 1.0
+            risk_result = RiskResult(
+                **{k: data[k] for k in ("risk_score", "risk_level", "reason")}
+            )
+            assert risk_result.risk_score == data["risk_score"]
+
+
+# ---------------------------------------------------------------------------
+# HTMX UI endpoints
+# ---------------------------------------------------------------------------
+
+
+class TestUIWelcomePage:
+    """Tests for the GET / welcome page."""
+
+    def test_welcome_page_returns_html(self, client):
+        """Should return the full HTML page."""
+        response = client.get("/")
+
+        assert response.status_code == 200
+        assert "text/html" in response.headers["content-type"]
+        assert "FRAUD DETECTION" in response.text
+        assert "htmx.org" in response.text
+
+    def test_welcome_page_contains_form(self, client):
+        """Should contain the new-transaction form."""
+        response = client.get("/")
+
+        assert 'hx-post="/ui/transactions"' in response.text
+        assert 'name="user_id"' in response.text
+        assert 'name="amount"' in response.text
+
+    def test_welcome_page_contains_table(self, client):
+        """Should contain the transactions table with HTMX loader."""
+        response = client.get("/")
+
+        assert 'hx-get="/ui/transactions"' in response.text
+        assert 'hx-trigger="load"' in response.text
+
+
+class TestUITransactions:
+    """Tests for the HTMX transaction fragment endpoints."""
+
+    def test_ui_list_empty(self, client):
+        """Should return empty-state HTML when no transactions exist."""
+        response = client.get("/ui/transactions")
+
+        assert response.status_code == 200
+        assert "No transactions yet" in response.text
+
+    def test_ui_list_with_data(self, client):
+        """Should return table rows for existing transactions."""
+        client.post(
             "/transactions",
             json={
-                "user_id": "user_123",
-                "amount": 9500.0,
-                "currency": "USD",
-                "merchant": "CryptoExchange",
+                "user_id": "user_1",
+                "amount": 100.0,
+                "merchant": "Shop",
                 "country": "US",
             },
         )
-        txn_id = create_resp.json()["id"]
 
-        # Now analyze it
-        response = client.post(f"/transactions/{txn_id}/analyze")
+        response = client.get("/ui/transactions")
 
         assert response.status_code == 200
-        data = response.json()
-        assert data["transaction_id"] == txn_id
-        assert data["risk_score"] == 0.82
-        assert data["risk_level"] == "high"
-        assert data["reason"] == "Large crypto transaction."
+        assert "user_1" in response.text
+        assert "Shop" in response.text
+        assert "SCAN" in response.text
 
-        # Verify Claude was called
-        mock_client.messages.create.assert_called_once()
-
-    @patch("main.anthropic.Anthropic")
-    def test_analyze_low_risk_transaction(self, mock_anthropic_cls, client):
-        """Should handle a low-risk analysis result."""
-        mock_client = MagicMock()
-        mock_client.messages.create.return_value = _mock_claude_response(
-            risk_score=0.1,
-            risk_level="low",
-            reason="Normal grocery purchase.",
-        )
-        mock_anthropic_cls.return_value = mock_client
-
-        create_resp = client.post(
-            "/transactions",
-            json={
-                "user_id": "user_456",
-                "amount": 45.0,
-                "currency": "USD",
-                "merchant": "Whole Foods",
-                "country": "US",
+    def test_ui_create_transaction(self, client):
+        """Should create a transaction via form and return updated rows."""
+        response = client.post(
+            "/ui/transactions",
+            data={
+                "user_id": "ui_user",
+                "amount": "250.00",
+                "currency": "EUR",
+                "merchant": "Zara",
+                "country": "ES",
             },
         )
-        txn_id = create_resp.json()["id"]
-
-        response = client.post(f"/transactions/{txn_id}/analyze")
 
         assert response.status_code == 200
-        data = response.json()
-        assert data["risk_score"] == 0.1
-        assert data["risk_level"] == "low"
+        assert "ui_user" in response.text
+        assert "Zara" in response.text
+        assert "EUR" in response.text
 
-    @patch("main.anthropic.Anthropic")
-    def test_analyze_medium_risk_transaction(self, mock_anthropic_cls, client):
-        """Should handle a medium-risk analysis result."""
-        mock_client = MagicMock()
-        mock_client.messages.create.return_value = _mock_claude_response(
-            risk_score=0.55,
-            risk_level="medium",
-            reason="Moderately large foreign transaction.",
-        )
-        mock_anthropic_cls.return_value = mock_client
+    def test_ui_analyze_transaction(self, client):
+        """Should return analysis HTML fragment."""
+        with risk_agent.override(model=TestModel()):
+            create_resp = client.post(
+                "/transactions",
+                json={
+                    "user_id": "user_scan",
+                    "amount": 5000.0,
+                    "merchant": "CryptoEx",
+                    "country": "US",
+                },
+            )
+            txn_id = create_resp.json()["id"]
 
-        create_resp = client.post(
-            "/transactions",
-            json={
-                "user_id": "user_789",
-                "amount": 3000.0,
-                "currency": "GBP",
-                "merchant": "TransferWise",
-                "country": "GB",
-            },
-        )
-        txn_id = create_resp.json()["id"]
+            response = client.post(f"/ui/transactions/{txn_id}/analyze")
 
-        response = client.post(f"/transactions/{txn_id}/analyze")
+            assert response.status_code == 200
+            assert "analysis-card" in response.text
+            assert "risk-badge" in response.text
+
+    def test_ui_analyze_not_found(self, client):
+        """Should return not-found message for missing transaction."""
+        response = client.post("/ui/transactions/txn_missing/analyze")
 
         assert response.status_code == 200
-        data = response.json()
-        assert data["risk_level"] == "medium"
-        assert data["risk_score"] == 0.55
+        assert "Transaction not found" in response.text
