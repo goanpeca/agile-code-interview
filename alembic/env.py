@@ -7,9 +7,10 @@ Imports SQLModel metadata from main.py so that ``alembic revision
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
+from sqlmodel import SQLModel
 
 from alembic import context
-from main import SQLModel  # noqa: F401 — registers table metadata
+from app.models import Transaction  # noqa: F401 — registers table metadata
 
 config = context.config
 

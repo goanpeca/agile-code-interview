@@ -2,7 +2,8 @@
 
 from pydantic_ai.models.test import TestModel
 
-from main import RiskResult, risk_agent
+from app.schemas import RiskResult
+from app.services import risk_agent
 
 # ---------------------------------------------------------------------------
 # POST /transactions

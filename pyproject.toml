@@ -12,7 +12,14 @@ dependencies = [
     "anthropic>=0.52",
     "pydantic-ai>=0.1",
     "python-dotenv>=1.0",
+    "typer>=0.15",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[project.scripts]
+fraud-cli = "app.cli:cli"
 
 [project.optional-dependencies]
 dev = [
@@ -39,10 +46,10 @@ warn_unused_configs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=main --cov-report=term-missing --cov-report=html"
+addopts = "--cov=app --cov-report=term-missing --cov-report=html"
 
 [tool.coverage.run]
-source = ["main"]
+source = ["app"]
 
 [tool.coverage.report]
 show_missing = true

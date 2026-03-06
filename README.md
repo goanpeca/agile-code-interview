@@ -11,14 +11,16 @@ A small Python API that processes financial transactions and flags potentially s
 | **Migrations** | [Alembic](https://alembic.sqlalchemy.org/) | Industry-standard SQLAlchemy migration tool; autogenerate from model changes |
 | **Database** | SQLite | Zero-config, single-file DB — perfect for a portable prototype |
 | **LLM** | [Anthropic SDK](https://docs.anthropic.com/en/api) (Claude) via [Pydantic AI](https://ai.pydantic.dev/) | Agent-based structured output — the LLM returns a validated Pydantic model, eliminating manual JSON parsing |
+| **CLI** | [Typer](https://typer.tiangolo.com/) | Type-annotated CLI framework — analyze transactions from the terminal |
 | **Env config** | python-dotenv | Loads `.env` into `os.environ` at startup |
 | **Linting/formatting** | Ruff | Single tool replaces flake8 + isort + black — fast, minimal config |
 | **Frontend** | [HTMX](https://htmx.org/) | Server-rendered HTML fragments — no JS build step, minimal client-side code |
 | **Pre-commit** | pre-commit framework | Enforces code quality on every commit |
+| **CI** | GitHub Actions | Runs lint + tests on Python 3.11 & 3.12 for every push/PR |
 
 ## Architecture decisions
 
-1. **Single-file layout** (`main.py`) — Maximizes portability. The entire API can be shared, reviewed, or deployed as one file.
+1. **Modular package layout** — The `app/` package separates concerns: `models.py` (DB tables), `schemas.py` (request/response validation), `services.py` (LLM agent), `database.py` (engine/session), `templates.py` (HTML rendering), `cli.py` (Typer CLI), and `routers/` (API + UI routes). `main.py` is a thin entrypoint.
 
 2. **SQLModel instead of raw sqlite3** — The `Transaction` class serves as both the SQLAlchemy table model and the Pydantic response schema. This eliminates duplication between DB and API layers. FastAPI's `Depends()` injects a session per request for clean transaction management.
 
@@ -31,6 +33,10 @@ A small Python API that processes financial transactions and flags potentially s
 6. **HTMX dashboard** — The root `/` serves an interactive terminal-style dashboard. Transactions can be created, listed, and analyzed entirely in the browser without page reloads. HTMX swaps HTML fragments returned by `/ui/*` endpoints, keeping all rendering server-side with zero JS build tooling.
 
 7. **Pre-commit with Ruff** — Ruff handles both linting and formatting in a single fast pass. Additional hooks catch trailing whitespace, missing newlines, and YAML issues.
+
+8. **Typer CLI** — The `fraud-cli` command provides terminal access to transaction listing and risk analysis. Installed automatically via `[project.scripts]` in pyproject.toml.
+
+9. **GitHub Actions CI** — Every push and PR runs ruff lint/format checks and the full test suite on Python 3.11 and 3.12.
 
 ## Setup
 
@@ -75,6 +81,29 @@ uvicorn main:app --reload
 ```
 
 The API will be available at `http://localhost:8000`. The HTMX dashboard is at the root (`/`) and interactive API docs are at `/docs`.
+
+## CLI
+
+After installing the project (`pip install -e .`), the `fraud-cli` command is available:
+
+```bash
+# List all stored transactions
+fraud-cli list
+
+# Analyze a transaction for fraud risk
+fraud-cli analyze txn_a1b2c3d4
+```
+
+Example output:
+
+```
+Analyzing transaction txn_a1b2c3d4...
+
+Transaction: txn_a1b2c3d4
+Risk Score:  0.82
+Risk Level:  high
+Reason:      Large transaction amount and merchant associated with crypto exchange activity.
+```
 
 ## API Endpoints
 
@@ -164,24 +193,54 @@ ruff format .
 
 # Run all pre-commit hooks
 pre-commit run --all-files
+
+# Run tests
+pytest
 ```
 
 ## Project structure
 
 ```
 .
-├── main.py                  # Entire API (models, DB, analysis, routes, HTMX UI)
-├── pyproject.toml           # Dependencies and tool config
-├── alembic.ini              # Alembic configuration
+├── main.py                      # Thin entrypoint (imports app)
+├── pyproject.toml               # Dependencies, scripts, and tool config
+├── app/
+│   ├── __init__.py              # Application factory (create_app)
+│   ├── cli.py                   # Typer CLI (fraud-cli command)
+│   ├── database.py              # Engine, session, SQLite WAL config
+│   ├── models.py                # SQLModel table definitions
+│   ├── schemas.py               # Pydantic request/response schemas
+│   ├── services.py              # Pydantic AI agent + risk analysis
+│   ├── templates.py             # HTML rendering helpers for HTMX
+│   └── routers/
+│       ├── __init__.py
+│       ├── transactions.py      # REST API routes
+│       └── ui.py                # HTMX UI fragment routes
+├── tests/
+│   ├── conftest.py              # Test DB fixtures + FastAPI test client
+│   ├── test_endpoints.py        # API + UI endpoint tests
+│   └── test_cli.py              # CLI command tests
+├── alembic.ini                  # Alembic configuration
 ├── alembic/
-│   ├── env.py               # Migration environment (imports SQLModel metadata)
-│   ├── script.py.mako       # Migration template
-│   └── versions/            # Auto-generated migration scripts
-├── .env.example             # Environment variable template
-├── .env                     # Your actual API key (gitignored)
-├── .pre-commit-config.yaml  # Pre-commit hook definitions
+│   ├── env.py                   # Migration environment
+│   ├── script.py.mako           # Migration template
+│   └── versions/                # Auto-generated migration scripts
+├── .github/
+│   └── workflows/
+│       └── ci.yml               # GitHub Actions CI (lint + test)
+├── .env.example                 # Environment variable template
+├── .env                         # Your actual API key (gitignored)
+├── .pre-commit-config.yaml      # Pre-commit hook definitions
 ├── .gitignore
-├── transactions.db          # SQLite database (auto-created, gitignored)
-├── INSTRUCTIONS.md          # Original exercise prompt
-└── README.md                # This file
+├── transactions.db              # SQLite database (auto-created, gitignored)
+├── INSTRUCTIONS.md              # Original exercise prompt
+└── README.md                    # This file
 ```
+
+## Improvements
+
+* Add real DB postgres, with docker and CI testing.
+* Add more strict typing checks.
+* Add more strict checks on documentation.
+* Create additional documentation for developers.
+* Create additional documentation for end users.

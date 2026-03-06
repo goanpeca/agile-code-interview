@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, text
 
 # Import models so they register with SQLModel.metadata
-from main import Transaction  # noqa: F401
+from app.models import Transaction  # noqa: F401
 
 TEST_DB_PATH = "test_transactions.db"
 TEST_DB_URL = f"sqlite:///{TEST_DB_PATH}"
@@ -53,7 +53,8 @@ def session(test_engine) -> Generator[Session, None, None]:
 @pytest.fixture
 def client(test_engine) -> Generator[TestClient, None, None]:
     """Return a FastAPI TestClient wired to the test DB engine."""
-    from main import app, get_session
+    from app import app
+    from app.database import get_session
 
     def _override_get_session():
         with Session(test_engine) as session:
