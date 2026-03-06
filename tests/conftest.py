@@ -9,11 +9,15 @@ import os
 from collections.abc import Generator
 
 import pytest
+from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, text
 
 # Import models so they register with SQLModel.metadata
 from app.models import Transaction  # noqa: F401
+
+# Load .env for local development; CI provides env vars via secrets
+load_dotenv()
 
 TEST_DB_PATH = "test_transactions.db"
 TEST_DB_URL = f"sqlite:///{TEST_DB_PATH}"

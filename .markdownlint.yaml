@@ -1,0 +1,21 @@
+# markdownlint configuration
+default: true
+
+# Allow long lines in tables and code blocks
+MD013: false
+
+# Use dashes for unordered lists
+MD004:
+  style: "dash"
+
+# Allow multiple headings with the same content
+MD024: false
+
+# Allow inline HTML (needed for badges, etc.)
+MD033: false
+
+# Disable fenced code language requirement (some blocks are plain output)
+MD040: false
+
+# Disable table column style checks
+MD060: false

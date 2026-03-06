@@ -1,5 +1,10 @@
 # Fraud Detection API
 
+[![CI](https://github.com/goanpeca/agile-code-interview/actions/workflows/ci.yml/badge.svg)](https://github.com/goanpeca/agile-code-interview/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+
 A small Python API that processes financial transactions and flags potentially suspicious activity using Claude (Anthropic LLM).
 
 ## Stack
@@ -104,6 +109,21 @@ Risk Score:  0.82
 Risk Level:  high
 Reason:      Large transaction amount and merchant associated with crypto exchange activity.
 ```
+
+## HTMX Dashboard
+
+The root `/` serves an interactive terminal-style dashboard where you can create transactions, view them in a table, and trigger risk analysis — all without page reloads.
+
+![Fraud Detection Dashboard](https://raw.githubusercontent.com/goanpeca/agile-code-interview/refs/heads/main/images/ui-dashboard.png)
+
+### GET /
+
+Returns the full HTML dashboard page. Features:
+
+- **New Transaction** form to create transactions inline
+- **Transactions table** with all stored records
+- **SCAN** button on each row to trigger Claude risk analysis
+- Risk results displayed as inline cards with color-coded badges (green/amber/red)
 
 ## API Endpoints
 
@@ -228,6 +248,8 @@ pytest
 ├── .github/
 │   └── workflows/
 │       └── ci.yml               # GitHub Actions CI (lint + test)
+├── images/
+│   └── ui-dashboard.png         # HTMX dashboard screenshot
 ├── .env.example                 # Environment variable template
 ├── .env                         # Your actual API key (gitignored)
 ├── .pre-commit-config.yaml      # Pre-commit hook definitions
@@ -239,8 +261,8 @@ pytest
 
 ## Improvements
 
-* Add real DB postgres, with docker and CI testing.
-* Add more strict typing checks.
-* Add more strict checks on documentation.
-* Create additional documentation for developers.
-* Create additional documentation for end users.
+- Add real DB postgres, with docker and CI testing.
+- Add more strict typing checks.
+- Add more strict checks on documentation.
+- Create additional documentation for developers.
+- Create additional documentation for end users.
